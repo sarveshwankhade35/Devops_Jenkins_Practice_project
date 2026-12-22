@@ -1,0 +1,98 @@
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        API_IMAGE = 'docker.io/your-dockerhub-username/trackit-api'
+        FRONTEND_IMAGE = 'docker.io/your-dockerhub-username/trackit-frontend'
+    }
+
+    stages {
+        stage('Checkout and test') {
+            steps {
+                sh '''
+                    docker run --rm -v "$WORKSPACE/backend:/app" -w /app python:3.12-slim \
+                      sh -c 'pip install --no-cache-dir -r requirements-dev.txt && pytest -q'
+                    node --check frontend/app.js
+                '''
+            }
+        }
+
+        stage('Build images') {
+            steps {
+                sh '''
+                    docker build --pull -t "$API_IMAGE:$BUILD_NUMBER" -t "$API_IMAGE:latest" backend
+                    docker build --pull -t "$FRONTEND_IMAGE:$BUILD_NUMBER" -t "$FRONTEND_IMAGE:latest" frontend
+                '''
+            }
+        }
+
+        stage('Scan images') {
+            steps {
+                sh '''
+                    trivy image --exit-code 1 --severity CRITICAL,HIGH "$API_IMAGE:$BUILD_NUMBER"
+                    trivy image --exit-code 1 --severity CRITICAL,HIGH "$FRONTEND_IMAGE:$BUILD_NUMBER"
+                '''
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            when {
+                branch 'main'
+            }
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+                        trap 'docker logout >/dev/null 2>&1 || true' EXIT
+                        printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USER" --password-stdin
+                        docker push "$API_IMAGE:$BUILD_NUMBER"
+                        docker push "$API_IMAGE:latest"
+                        docker push "$FRONTEND_IMAGE:$BUILD_NUMBER"
+                        docker push "$FRONTEND_IMAGE:latest"
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            when {
+                branch 'main'
+            }
+            steps {
+                withCredentials([file(credentialsId: 'trackit-kubeconfig', variable: 'KUBECONFIG')]) {
+                    sh '''
+                        sed -i "s|image: .*trackit-api:latest|image: $API_IMAGE:$BUILD_NUMBER|" k8s/app.yaml
+                        sed -i "s|image: .*trackit-frontend:latest|image: $FRONTEND_IMAGE:$BUILD_NUMBER|" k8s/app.yaml
+                        kubectl apply -f k8s/postgres.yaml
+                        kubectl apply -f k8s/app.yaml
+                        kubectl -n trackit rollout status deployment/ticket-api --timeout=180s
+                        kubectl -n trackit rollout status deployment/ticket-frontend --timeout=180s
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            sh '''
+                for image in "$API_IMAGE:$BUILD_NUMBER" "$API_IMAGE:latest" \
+                             "$FRONTEND_IMAGE:$BUILD_NUMBER" "$FRONTEND_IMAGE:latest"; do
+                    if docker image inspect "$image" >/dev/null 2>&1; then
+                        docker image rm "$image"
+                    fi
+                done
+                docker image prune -f
+            '''
+        }
+    }
+}

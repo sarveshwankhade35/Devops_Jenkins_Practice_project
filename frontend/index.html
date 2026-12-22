@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f5f7">
+    <title>TrackIt - Team issues</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="TrackIt home"><span class="brand-mark">T</span> trackit</a>
+      <div class="workspace-label">WORKSPACE</div>
+      <button class="nav-item active" data-view="board"><span>▦</span> Issues board</button>
+      <a class="nav-item" href="#about"><span>◷</span> Activity</a>
+      <div class="sidebar-bottom">
+        <div class="avatar">D</div>
+        <div><strong>Demo user</strong><small>Practice workspace</small></div>
+        <span class="more">···</span>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar"><div>Projects <span class="crumb">/</span> <strong>Team board</strong></div><div class="top-actions"><span class="help">?</span><div class="avatar small">D</div></div></header>
+      <section class="page">
+        <div class="eyebrow">PROJECT / TEAM</div>
+        <div class="title-row"><div><h1>Team board</h1><p class="subtitle">Plan, track, and ship work together.</p></div><button class="primary-button" id="open-create">＋ Create issue</button></div>
+        <div class="toolbar">
+          <label class="search"><span>⌕</span><input id="search" type="search" placeholder="Search issues"></label>
+          <select id="status-filter" aria-label="Filter by status"><option value="">All statuses</option><option>Open</option><option>In Progress</option><option>Done</option></select>
+          <span class="issue-count" id="issue-count"></span>
+        </div>
+        <div id="notice" class="notice" role="status" hidden></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ISSUE</th><th>STATUS</th><th>PRIORITY</th><th>ASSIGNEE</th><th>UPDATED</th><th></th></tr></thead>
+            <tbody id="issue-list"><tr><td class="loading" colspan="6">Loading issues…</td></tr></tbody>
+          </table>
+          <div class="empty-state" id="empty-state" hidden><div class="empty-icon">▤</div><h2>No issues found</h2><p>Create an issue or adjust your search.</p><button class="primary-button" id="empty-create">＋ Create issue</button></div>
+        </div>
+        <footer class="page-footer"><span>TrackIt · DevOps practice project</span><span>API status <b class="status-dot"></b> <span id="api-status">checking</span></span></footer>
+      </section>
+    </main>
+
+    <dialog id="issue-dialog">
+      <form method="dialog" id="issue-form">
+        <div class="dialog-heading"><div><div class="eyebrow">WORK ITEM</div><h2 id="dialog-title">Create issue</h2></div><button class="close-button" value="cancel" aria-label="Close">×</button></div>
+        <label class="field-label" for="title">Summary <span>*</span></label>
+        <input id="title" name="title" maxlength="160" required placeholder="What needs to be done?">
+        <label class="field-label" for="description">Description</label>
+        <textarea id="description" name="description" rows="4" placeholder="Add more details…"></textarea>
+        <div class="field-grid">
+          <div><label class="field-label" for="status">Status</label><select id="status" name="status"><option>Open</option><option>In Progress</option><option>Done</option></select></div>
+          <div><label class="field-label" for="priority">Priority</label><select id="priority" name="priority"><option>Medium</option><option>High</option><option>Low</option></select></div>
+        </div>
+        <label class="field-label" for="assignee">Assignee</label>
+        <input id="assignee" name="assignee" maxlength="80" placeholder="Name">
+        <div class="dialog-actions"><button class="secondary-button" value="cancel">Cancel</button><button class="primary-button" id="save-issue" value="default">Create issue</button></div>
+      </form>
+    </dialog>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
