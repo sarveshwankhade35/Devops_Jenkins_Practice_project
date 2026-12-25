@@ -30,7 +30,8 @@ pipeline {
                 sh '''
                     docker run --rm -v "$WORKSPACE/backend:/app" -w /app python:3.12-slim \
                       sh -c 'pip install --no-cache-dir -r requirements-dev.txt && pytest -q'
-                    node --check frontend/app.js
+                    docker run --rm -v "$WORKSPACE/frontend:/app:ro" -w /app node:22-alpine \
+                      node --check app.js
                 '''
             }
         }

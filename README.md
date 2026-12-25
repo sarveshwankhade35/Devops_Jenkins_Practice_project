@@ -133,6 +133,8 @@ kubectl apply -f k8s/app.yaml
 kubectl -n trackit get pods -w
 ```
 
+Do not apply every file in `k8s/` at once during initial setup. The app requires the `ticket-db` Secret created above, and the optional monitoring stack requires `monitoring-auth` (created in step 5). Create each Secret before applying the workloads that reference it.
+
 Open `http://<EC2-PUBLIC-IP>:30080`. Check deployment status and logs if a pod does not become ready:
 
 ```bash
@@ -235,7 +237,7 @@ Allow inbound 443 only from trusted client IPs whenever possible. Do not expose 
 
 ### Prepare the Jenkins build agent
 
-The agent running this repository's `Jenkinsfile` needs Git, Docker Engine/CLI, Python 3, Node.js, `kubectl`, and Trivy. For a single-server practice setup, install these on the Jenkins host and run builds on the built-in agent. For better isolation, create a separate Linux Jenkins agent and install the tools there. This pipeline specifically uses `sh`, `docker`, `node`, `trivy`, and `kubectl`; it does not provision them automatically.
+The agent running this repository's `Jenkinsfile` needs Git, Docker Engine/CLI, `kubectl`, and Trivy. For a single-server practice setup, install these on the Jenkins host and run builds on the built-in agent. For better isolation, create a separate Linux Jenkins agent and install the tools there. This pipeline uses `sh`, `docker`, `trivy`, and `kubectl`; it runs Python tests and the JavaScript syntax check inside temporary Python and Node containers, so Python and Node.js do not need to be installed on the Jenkins host.
 
 The Jenkins service account must be able to access Docker. On a single-host practice installation, adding `jenkins` to the `docker` group is a common setup:
 
@@ -249,7 +251,7 @@ sudo -u jenkins docker info
 
 Run these commands on the **machine that actually executes the pipeline**. If you use a separate Jenkins agent, add that agent's service account (often `jenkins`) to the `docker` group and restart the agent service there; restarting the controller does not update a remote agent's group memberships. After the restart, `id jenkins` should list `docker`, and both Docker checks should succeed. If not, inspect `ls -l /var/run/docker.sock` and `sudo systemctl status docker --no-pager`; the socket should be owned by the `docker` group and the daemon should be running. Do not fix this with `chmod 666 /var/run/docker.sock` or by exposing the Docker API on a network port.
 
-Docker group access is effectively root access to the host. Only do this on a trusted, isolated practice server; do not run untrusted pull-request builds on an agent with Docker socket access. Confirm the `jenkins` account can execute `docker`, `node`, `trivy`, and `kubectl` after configuring the agent. Follow the Docker vendor's Ubuntu installation instructions and Trivy's official installation instructions for current package setup. The pipeline now has a Docker access preflight stage and skips image cleanup when the agent cannot reach Docker, so the original permission error is reported directly rather than repeated in post-build cleanup.
+Docker group access is effectively root access to the host. Only do this on a trusted, isolated practice server; do not run untrusted pull-request builds on an agent with Docker socket access. Confirm the `jenkins` account can execute `docker`, `trivy`, and `kubectl` after configuring the agent. Follow the Docker vendor's Ubuntu installation instructions and Trivy's official installation instructions for current package setup. The pipeline now has a Docker access preflight stage and skips image cleanup when the agent cannot reach Docker, so the original permission error is reported directly rather than repeated in post-build cleanup.
 
 ### Configure the Jenkins pipeline
 
@@ -264,19 +266,32 @@ Pipeline stages run backend tests, syntax-check JavaScript, build both images, a
 | `dockerhub-creds` | Username with password | Docker Hub username and an access token (not your account password) |
 | `trackit-kubeconfig` | Secret file | Kubeconfig for the restricted deployment account described below |
 
+Add the Kubernetes credential in Jenkins before running the deploy stage:
+
+1. Go to **Manage Jenkins → Credentials → System → Global credentials (unrestricted) → Add Credentials**. If the pipeline is inside a folder, add it to that folder's credentials store so the job can access it.
+2. Set **Kind** to **Secret file**, upload the generated `trackit-deployer.kubeconfig`, and set **ID** exactly to `trackit-kubeconfig`.
+3. Save the credential. The ID is case-sensitive and must match the `credentialsId` in the Jenkinsfile.
+
 ### Connect Jenkins to Kubernetes using restricted credentials
 
-On the Kubernetes EC2 host (not the Jenkins host), create the namespace-scoped deployer Role and ServiceAccount. The `trackit` namespace and database secret must already exist as described above; Jenkins intentionally does not create namespaces or secrets:
+On the EC2 host running K3s (this may also be the Jenkins host), create the namespace-scoped deployer Role and ServiceAccount. The `trackit` namespace and database secret must already exist as described above; Jenkins intentionally does not create namespaces or secrets:
 
 ```bash
+set -e
 kubectl apply -f k8s/jenkins-rbac.yaml
-PUBLIC_DNS="ec2-REPLACE-WITH-YOUR-PUBLIC-DNS.compute-1.amazonaws.com"
+# Jenkins installed directly on this same EC2 host as K3s:
+API_SERVER="https://127.0.0.1:6443"
+# If Jenkins runs on a separate host instead, use the K3s host DNS name:
+# API_SERVER="https://YOUR_KUBERNETES_EC2_PUBLIC_DNS:6443"
 TOKEN="$(kubectl -n trackit create token trackit-deployer --duration=24h)"
 KUBECONFIG_FILE="$HOME/trackit-deployer.kubeconfig"
+CA_FILE="$(mktemp)"
+sudo cat /var/lib/rancher/k3s/server/tls/server-ca.crt > "$CA_FILE"
 kubectl config set-cluster trackit \
-  --server="https://$PUBLIC_DNS:6443" \
-  --certificate-authority=/var/lib/rancher/k3s/server/tls/server-ca.crt \
+  --server="$API_SERVER" \
+  --certificate-authority="$CA_FILE" \
   --embed-certs=true --kubeconfig="$KUBECONFIG_FILE"
+rm "$CA_FILE"
 kubectl config set-credentials trackit-deployer \
   --token="$TOKEN" --kubeconfig="$KUBECONFIG_FILE"
 kubectl config set-context trackit \
@@ -287,9 +302,20 @@ chmod 600 "$KUBECONFIG_FILE"
 unset TOKEN
 ```
 
-Replace `PUBLIC_DNS` with the same DNS name used for the K3s `--tls-san`, then copy this kubeconfig securely to the Jenkins credentials UI as the `trackit-kubeconfig` **secret file** credential. For example, copy it to your trusted workstation with `scp -i YOUR_KUBERNETES_KEY.pem ubuntu@YOUR_KUBERNETES_EC2_PUBLIC_IP:/home/ubuntu/trackit-deployer.kubeconfig .`, upload it in Jenkins, and remove the workstation copy. The token expires after 24 hours; generate a replacement and update the Jenkins credential when it expires. Never commit the kubeconfig or grant the pipeline a cluster-admin kubeconfig.
+Use the `API_SERVER` value for your topology: loopback for Jenkins installed directly on the K3s host, or the K3s host's DNS name (matching its `--tls-san`) for a separate Jenkins host. Copy this kubeconfig securely to the Jenkins credentials UI as the `trackit-kubeconfig` **secret file** credential. For example, copy it to your trusted workstation with `scp -i YOUR_KUBERNETES_KEY.pem ubuntu@YOUR_KUBERNETES_EC2_PUBLIC_IP:/home/ubuntu/trackit-deployer.kubeconfig .`, upload it in Jenkins, and remove the workstation copy. The token expires after 24 hours; generate a replacement and update the Jenkins credential when it expires. Never commit the kubeconfig or grant the pipeline a cluster-admin kubeconfig.
 
-For a separate Jenkins server, allow inbound TCP port 6443 on the **Kubernetes** EC2 security group from the Jenkins server's fixed public egress IP `/32` only. Do not expose the Kubernetes API to the whole internet. Ensure the Jenkins kubeconfig server address and K3s TLS certificate SAN both use the same DNS name. If Jenkins is on the Kubernetes host, use the local K3s API address and keep 6443 closed publicly. The Jenkins deployment role is namespace-scoped; namespace creation and secrets remain administrator tasks.
+Before uploading, verify the kubeconfig's API server address without printing its token:
+
+```bash
+kubectl config view --kubeconfig="$KUBECONFIG_FILE" --minify \
+  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
+```
+
+For Jenkins on a separate host, this must be `https://<KUBERNETES_EC2_PUBLIC_DNS>:6443` using the Kubernetes host's DNS name, not the Jenkins URL or its ports 8080/443. If `kubectl apply` returns an HTML Jenkins `/login` page or mentions `hudson.model.Hudson.Read`, the request is reaching Jenkins (or a proxy/login page), not the Kubernetes API. Correct the kubeconfig server address and re-upload it; do not bypass validation with `--validate=false`. If the address is correct but requests still reach Jenkins, check whether an HTTPS proxy is configured on the Jenkins agent and ensure the Kubernetes API host is bypassed by that proxy.
+
+If Jenkins and K3s run directly on the same EC2 host, use `https://127.0.0.1:6443`, keep inbound port 6443 closed, and upload the resulting kubeconfig file to Jenkins as the `trackit-kubeconfig` secret-file credential. Test it on that host with `kubectl --kubeconfig="$KUBECONFIG_FILE" -n trackit get pods`; it should contact K3s rather than show a Jenkins login page. If Jenkins itself runs in a container, `127.0.0.1` points to that container, not the EC2 host; use a host-reachable address and secure networking instead.
+
+For a separate Jenkins server, allow inbound TCP port 6443 on the **Kubernetes** EC2 security group from the Jenkins server's fixed public egress IP `/32` only. Do not expose the Kubernetes API to the whole internet. Ensure the Jenkins kubeconfig server address and K3s TLS certificate SAN both use the same DNS name. The Jenkins deployment role is namespace-scoped; namespace creation and secrets remain administrator tasks.
 
 Install Trivy on the agent following Aqua Security's official installation instructions. Both image builds update their base OS packages. The scan stage blocks on fixable `CRITICAL` or `HIGH` vulnerabilities (`--ignore-unfixed`); findings without an upstream fix do not fail the deployment because the project cannot remediate them yet. Review findings and update base images/dependencies when fixes become available; do not remove the gate.
 
@@ -331,6 +357,23 @@ kubectl -n trackit describe pvc
 ```
 
 The app's liveness/readiness probes let Kubernetes restart unhealthy containers and wait for PostgreSQL before routing traffic. `kubectl rollout status` in Jenkins makes deployment failure visible in the build. API requests are available under `/api/issues`; readiness and liveness are `/health/ready` and `/health/live`; metrics are `/metrics`.
+
+If a pod is in `CreateContainerConfigError`, inspect its events for the missing Secret or ConfigMap:
+
+```bash
+kubectl -n trackit get pods
+kubectl -n trackit describe pod POD_NAME
+```
+
+For a Grafana error naming `monitoring-auth`, create the Secret using the instructions in step 5, then wait for Grafana to restart. For `ImagePullBackOff`, inspect the current pod's events and image tag; pod names change between rollouts:
+
+```bash
+kubectl -n trackit describe pod POD_NAME
+kubectl -n trackit get deployment ticket-api ticket-frontend \
+  -o jsonpath='{range .items[*]}{.metadata.name}{": "}{.spec.template.spec.containers[0].image}{"\n"}{end}'
+```
+
+The referenced build-number tag must exist in the matching Docker Hub repository. This project expects both repositories to be public; if they are private, configure a Kubernetes `imagePullSecret` and reference it from both Deployments in `k8s/app.yaml`. `manifest unknown` means the tag was not pushed or does not match the deployment; an authorization/rate-limit error requires correcting registry access. Do not use `kubectl rollout undo` as a fix for a pull error; first correct the image or registry access and let Jenkins deploy the intended build.
 
 ## 7. Clean up
 
