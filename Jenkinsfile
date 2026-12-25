@@ -55,7 +55,10 @@ pipeline {
 
         stage('Push to Docker Hub') {
             when {
-                branch 'main'
+                expression {
+                    env.BRANCH_NAME == 'main' ||
+                        ['main', 'origin/main', 'refs/remotes/origin/main'].contains(env.GIT_BRANCH)
+                }
             }
             steps {
                 withCredentials([usernamePassword(
@@ -78,7 +81,10 @@ pipeline {
 
         stage('Deploy to Kubernetes') {
             when {
-                branch 'main'
+                expression {
+                    env.BRANCH_NAME == 'main' ||
+                        ['main', 'origin/main', 'refs/remotes/origin/main'].contains(env.GIT_BRANCH)
+                }
             }
             steps {
                 withCredentials([file(credentialsId: 'trackit-kubeconfig', variable: 'KUBECONFIG')]) {
