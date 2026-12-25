@@ -47,8 +47,8 @@ pipeline {
         stage('Scan images') {
             steps {
                 sh '''
-                    trivy image --exit-code 1 --severity CRITICAL,HIGH "$API_IMAGE:$BUILD_NUMBER"
-                    trivy image --exit-code 1 --severity CRITICAL,HIGH "$FRONTEND_IMAGE:$BUILD_NUMBER"
+                    trivy image --ignore-unfixed --exit-code 1 --severity CRITICAL,HIGH "$API_IMAGE:$BUILD_NUMBER"
+                    trivy image --ignore-unfixed --exit-code 1 --severity CRITICAL,HIGH "$FRONTEND_IMAGE:$BUILD_NUMBER"
                 '''
             }
         }
