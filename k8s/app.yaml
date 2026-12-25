@@ -16,7 +16,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: ticket-api
-          image: docker.io/your-dockerhub-username/trackit-api:latest
+          image: docker.io/sarveshwankhade569/trackit-api:latest
           ports:
             - name: http
               containerPort: 5000
@@ -91,7 +91,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: frontend
-          image: docker.io/your-dockerhub-username/trackit-frontend:latest
+          image: docker.io/sarveshwankhade569/trackit-frontend:latest
           ports:
             - name: http
               containerPort: 8080

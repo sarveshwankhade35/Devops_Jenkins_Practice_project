@@ -111,7 +111,7 @@ kubectl -n trackit create secret generic ticket-db \
 unset DB_PASSWORD
 ```
 
-Change the two `your-dockerhub-username` image values in `Jenkinsfile` to your Docker Hub namespace. For manual image deployment, also update the two image values in `k8s/app.yaml`. Create two **public** Docker Hub repositories named `trackit-api` and `trackit-frontend`. Public images avoid needing an image-pull secret on the cluster.
+The configured Docker Hub namespace is `sarveshwankhade569`, matching the provided `trackit-api` and `trackit-frontend` repositories. If you use another Docker Hub account, change the image namespace in both `Jenkinsfile` and `k8s/app.yaml`. Create both repositories in that namespace. Public images avoid needing an image-pull secret on the cluster.
 
 ## 3. Bootstrap the Kubernetes app
 
@@ -257,7 +257,7 @@ In **Manage Jenkins → Plugins**, ensure Git, Pipeline, Credentials, and GitHub
 
 For SSH-tunnel-only access, enable periodic branch indexing in the Multibranch Pipeline configuration; GitHub cannot send webhooks to `localhost` or a private server. If Jenkins is reachable through HTTPS, add a webhook in the GitHub repository under **Settings → Webhooks** with payload URL `https://jenkins.example.com/github-webhook/`, content type `application/json`, and push events enabled. After saving, check the webhook's **Recent Deliveries** in GitHub and trigger a branch scan in Jenkins to confirm it works. Keep Jenkins authentication enabled. If restricting public HTTPS access by IP, ensure the GitHub webhook sender IP ranges are allowed too; otherwise use periodic indexing instead.
 
-Pipeline stages run backend tests, syntax-check JavaScript, build both images, and scan them on every branch. Only `main` pushes images and deploys. The Jenkinsfile recognizes `main` in a Multibranch Pipeline and `origin/main` in a regular Pipeline job's Git checkout; other branches intentionally skip push/deploy. Change the two Docker Hub image names in the `Jenkinsfile` to your Docker Hub namespace. Create two Docker Hub repositories named `trackit-api` and `trackit-frontend`. Configure these Jenkins credentials under **Manage Jenkins → Credentials**:
+Pipeline stages run backend tests, syntax-check JavaScript, build both images, and scan them on every branch. Only `main` pushes images and deploys. The Jenkinsfile recognizes `main` in a Multibranch Pipeline and `origin/main` in a regular Pipeline job's Git checkout; other branches intentionally skip push/deploy. Configure these Jenkins credentials under **Manage Jenkins → Credentials**:
 
 | Credential ID | Jenkins type | Contents |
 |---|---|---|

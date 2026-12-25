@@ -7,8 +7,8 @@ pipeline {
     }
 
     environment {
-        API_IMAGE = 'docker.io/your-dockerhub-username/trackit-api'
-        FRONTEND_IMAGE = 'docker.io/your-dockerhub-username/trackit-frontend'
+        API_IMAGE = 'docker.io/sarveshwankhade569/trackit-api'
+        FRONTEND_IMAGE = 'docker.io/sarveshwankhade569/trackit-frontend'
     }
 
     stages {
