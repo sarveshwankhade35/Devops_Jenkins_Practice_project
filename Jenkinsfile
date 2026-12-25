@@ -38,8 +38,8 @@ pipeline {
         stage('Build images') {
             steps {
                 sh '''
-                    docker build --pull -t "$API_IMAGE:$BUILD_NUMBER" -t "$API_IMAGE:latest" backend
-                    docker build --pull -t "$FRONTEND_IMAGE:$BUILD_NUMBER" -t "$FRONTEND_IMAGE:latest" frontend
+                    docker build --pull --no-cache -t "$API_IMAGE:$BUILD_NUMBER" -t "$API_IMAGE:latest" backend
+                    docker build --pull --no-cache -t "$FRONTEND_IMAGE:$BUILD_NUMBER" -t "$FRONTEND_IMAGE:latest" frontend
                 '''
             }
         }
