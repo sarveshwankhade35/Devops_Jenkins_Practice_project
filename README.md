@@ -242,10 +242,14 @@ The Jenkins service account must be able to access Docker. On a single-host prac
 ```bash
 sudo usermod -aG docker jenkins
 sudo systemctl restart jenkins
+id jenkins
 sudo -u jenkins docker version
+sudo -u jenkins docker info
 ```
 
-Docker group access is effectively root access to the host. Only do this on a trusted, isolated practice server; do not run untrusted pull-request builds on an agent with Docker socket access. Confirm the `jenkins` account can execute `docker`, `node`, `trivy`, and `kubectl` after configuring the agent. Follow the Docker vendor's Ubuntu installation instructions and Trivy's official installation instructions for current package setup.
+Run these commands on the **machine that actually executes the pipeline**. If you use a separate Jenkins agent, add that agent's service account (often `jenkins`) to the `docker` group and restart the agent service there; restarting the controller does not update a remote agent's group memberships. After the restart, `id jenkins` should list `docker`, and both Docker checks should succeed. If not, inspect `ls -l /var/run/docker.sock` and `sudo systemctl status docker --no-pager`; the socket should be owned by the `docker` group and the daemon should be running. Do not fix this with `chmod 666 /var/run/docker.sock` or by exposing the Docker API on a network port.
+
+Docker group access is effectively root access to the host. Only do this on a trusted, isolated practice server; do not run untrusted pull-request builds on an agent with Docker socket access. Confirm the `jenkins` account can execute `docker`, `node`, `trivy`, and `kubectl` after configuring the agent. Follow the Docker vendor's Ubuntu installation instructions and Trivy's official installation instructions for current package setup. The pipeline now has a Docker access preflight stage and skips image cleanup when the agent cannot reach Docker, so the original permission error is reported directly rather than repeated in post-build cleanup.
 
 ### Configure the Jenkins pipeline
 

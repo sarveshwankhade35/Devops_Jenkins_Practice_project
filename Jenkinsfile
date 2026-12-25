@@ -12,6 +12,19 @@ pipeline {
     }
 
     stages {
+        stage('Verify Docker access') {
+            steps {
+                sh '''
+                    if ! docker info >/dev/null 2>&1; then
+                        echo "ERROR: This Jenkins agent cannot access the Docker daemon."
+                        echo "On Ubuntu, add the agent account to the docker group and restart the Jenkins service."
+                        id
+                        exit 1
+                    fi
+                '''
+            }
+        }
+
         stage('Checkout and test') {
             steps {
                 sh '''
@@ -84,15 +97,21 @@ pipeline {
 
     post {
         always {
-            sh '''
-                for image in "$API_IMAGE:$BUILD_NUMBER" "$API_IMAGE:latest" \
-                             "$FRONTEND_IMAGE:$BUILD_NUMBER" "$FRONTEND_IMAGE:latest"; do
-                    if docker image inspect "$image" >/dev/null 2>&1; then
-                        docker image rm "$image"
-                    fi
-                done
-                docker image prune -f
-            '''
+            script {
+                if (sh(script: 'docker info >/dev/null 2>&1', returnStatus: true) == 0) {
+                    sh '''
+                        for image in "$API_IMAGE:$BUILD_NUMBER" "$API_IMAGE:latest" \
+                                     "$FRONTEND_IMAGE:$BUILD_NUMBER" "$FRONTEND_IMAGE:latest"; do
+                            if docker image inspect "$image" >/dev/null 2>&1; then
+                                docker image rm "$image"
+                            fi
+                        done
+                        docker image prune -f
+                    '''
+                } else {
+                    echo 'Skipping Docker image cleanup because this agent cannot access the Docker daemon.'
+                }
+            }
         }
     }
 }
